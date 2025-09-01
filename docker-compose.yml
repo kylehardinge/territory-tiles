@@ -1,0 +1,62 @@
+version: "3.8"
+
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    platform: linux/arm64
+    container_name: postgis
+    environment:
+      POSTGRES_DB: osm
+      POSTGRES_USER: osm
+      POSTGRES_PASSWORD: osm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U osm -d osm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  osm2pgsql_import:
+    image: ghcr.io/openstreetmap/osm2pgsql:latest
+    container_name: osm2pgsql_import
+    depends_on:
+      - postgis
+    volumes:
+      - ./data:/data:ro
+      - ./osm2pgsql:/osm2pgsql
+    environment:
+      PGPASSWORD: osm
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "osm2pgsql
+        --create
+        --slim
+        --drop
+        --hstore
+        --cache 2000
+        --number-processes 4
+        --database osm
+        --username osm
+        --host postgis
+        --port 5432
+        --password
+        --style /osm2pgsql/flex.lua
+        --output=flex
+        /data/initial.osm.pbf"
+
+  tegola:
+    image: gospatial/tegola:latest
+    container_name: tegola
+    depends_on:
+      - postgis
+    volumes:
+      - ./tegola.toml:/etc/tegola/tegola.toml:ro
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+
